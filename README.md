@@ -18,7 +18,7 @@ SOPM is a **serverless execution platform** that acts like an **operating system
 
 ---
 
-## 🏗️ Architecture Overview
+## Architecture Overview
 
 ```
 Phase 1: Pre-loaded Functions
@@ -31,7 +31,7 @@ User → Gateway → Function Registry → Image Builder
 
 ---
 
-## 📦 Project Structure
+## Project Structure
 
 ```
 sopm/
