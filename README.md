@@ -1,4 +1,4 @@
-# 🖥️ SOPM — Serverless Operating System Process Manager
+# SOPM — Serverless Operating System Process Manager
 
 **Zero Cold Start • 100 Pre-loaded Functions • User Upload Support • Kubernetes Native**
 
@@ -6,15 +6,15 @@ SOPM is a **serverless execution platform** that acts like an **operating system
 
 ---
 
-## 🚀 Features
+## Features
 
-- ⚡ **Zero Cold Start:** Pre-loaded functions execute in under **50ms**
-- 🧩 **100 Built-in Functions:** Covering math, text, data, and utility operations
-- ☁️ **Serverless Execution:** Functions run as ephemeral Kubernetes jobs
-- 🧱 **User Uploads:** Upload and execute your own custom functions dynamically
-- 🔐 **Sandboxed Runtime:** Secure execution with **gVisor**
-- 📈 **Auto-Scaling:** Kubernetes HPA enables dynamic scaling under load
-- 🔄 **Two-Phase Architecture:** Pre-loaded (Phase 1) and User Upload (Phase 2) pipelines
+- **Zero Cold Start:** Pre-loaded functions execute in under **50ms**
+- **100 Built-in Functions:** Covering math, text, data, and utility operations
+- **Serverless Execution:** Functions run as ephemeral Kubernetes jobs
+- **User Uploads:** Upload and execute your own custom functions dynamically
+- **Sandboxed Runtime:** Secure execution with **gVisor**
+- **Auto-Scaling:** Kubernetes HPA enables dynamic scaling under load
+- **Two-Phase Architecture:** Pre-loaded (Phase 1) and User Upload (Phase 2) pipelines
 
 ---
 
@@ -124,7 +124,7 @@ kubectl port-forward -n sopm service/gateway-service 8080:80
 
 ---
 
-## 🤝 Contributors
+## Contributors
 
 - **Vipul Kumar** 
 
