@@ -126,11 +126,5 @@ kubectl port-forward -n sopm service/gateway-service 8080:80
 
 ## 🤝 Contributors
 
-- **Vipul Kumar** — Project Lead & Developer  
-
----
-
-## 📜 License
-
-This project is licensed under the **MIT License** — feel free to use and modify it for research or learning purposes.
+- **Vipul Kumar** 
 
