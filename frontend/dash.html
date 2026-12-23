@@ -12,7 +12,11 @@
   <header class="topbar">
     <div class="shell topbar-content">
       <a class="brand" href="/">SOPM<span>Operations Console</span></a>
-      <span id="connection" class="connection">Disconnected</span>
+      <div class="topbar-actions">
+        <span id="connection" class="connection">Connecting</span>
+        <a id="sign-in" class="sign-in" href="/auth/login" hidden>Sign in with Google</a>
+        <button id="sign-out" class="secondary" type="button" hidden>Sign out</button>
+      </div>
     </div>
   </header>
 
@@ -22,7 +26,7 @@
         <h1>Serverless operations</h1>
         <p>Run preloaded functions, build workflows, and inspect execution results.</p>
       </div>
-      <form id="connect-form" class="connect-form">
+      <form id="connect-form" class="connect-form" hidden>
         <label for="token">API token</label>
         <div class="control-row">
           <input id="token" type="password" autocomplete="off" required>
@@ -33,6 +37,34 @@
     </div>
     <p id="notice" role="status" class="notice" hidden></p>
 
+    <section id="public-demo" class="workspace" aria-label="Public demo" hidden>
+      <div class="panel demo-panel">
+        <h2>Try a live job</h2>
+        <p class="help">Choose a published example and run it through the queue. No account required.</p>
+        <div id="demo-choices" class="demo-choices" aria-label="Examples"></div>
+        <p id="demo-description" class="help"></p>
+        <pre id="demo-input" tabindex="0" aria-label="Example input"></pre>
+        <a id="demo-source" class="source" hidden></a>
+        <div class="control-row demo-action">
+          <button id="demo-run" type="button" disabled>Run example</button>
+          <button id="demo-retry" class="secondary" type="button" hidden>Check job</button>
+        </div>
+      </div>
+      <div class="panel demo-panel">
+        <div class="section-heading">
+          <h2>Job result</h2>
+          <span id="demo-status"></span>
+        </div>
+        <p id="demo-progress" class="help" role="status">Run an example to see its status and result.</p>
+        <p id="demo-summary" class="demo-summary" hidden></p>
+        <details id="demo-json" hidden>
+          <summary>Inspect result JSON</summary>
+          <pre id="demo-output" tabindex="0" aria-label="Example result"></pre>
+        </details>
+      </div>
+    </section>
+
+    <div id="workspace" hidden>
     <dl class="metrics" aria-label="Job metrics">
       <div><dt>Queued</dt><dd id="pending">—</dd></div>
       <div><dt>Running</dt><dd id="running">—</dd></div>
@@ -102,6 +134,15 @@
         </details>
       </section>
     </div>
+    </div>
+    <footer id="public-footer" hidden>
+      <details>
+        <summary>How SOPM uses your data</summary>
+        <p>Guest jobs run only on the published examples. Their results expire after about an hour. Account job inputs and results are kept for about 24 hours after completion. Saved workflows remain in your workspace until you delete them.</p>
+        <p>Sign-in uses the account identifier from Google. Your inputs are processed to return results. SOPM uses prepackaged NLP models and does not train on your submissions.</p>
+      </details>
+      <a href="https://github.com/Vipul-2906/ML-Enabled-Serverless-Operating-System-Process-Manager-SOPM-">Source code</a>
+    </footer>
   </main>
 </body>
 </html>

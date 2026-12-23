@@ -2,6 +2,7 @@
 !backend/
 !backend/common.py
 !backend/catalog.json
+!backend/demo_cases.json
 !backend/services/
 !backend/services/gateway/
 !backend/services/gateway/*.py

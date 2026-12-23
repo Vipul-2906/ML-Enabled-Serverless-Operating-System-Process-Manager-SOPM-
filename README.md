@@ -2,7 +2,7 @@
 
 SOPM runs JSON requests as asynchronous function jobs. An authenticated web console lets you submit work, follow it through the queue, and inspect results. The default catalog exposes **80 local operations**, including language detection, sentiment analysis, CSV processing, and numerical utilities. You can save a workflow of up to five registered functions and pass fields between steps.
 
-![SOPM dashboard running an offline language detection job](docs/dashboard.png)
+![SOPM public demo showing a real language detection result and its source](docs/dashboard.png)
 
 ## Run the demo
 
@@ -33,6 +33,10 @@ Use `docker compose ps` to inspect health and `docker compose down` to stop the 
 2. Select **Reverse and count** if it is already saved, or expand **Create a workflow** and save the prefilled example. Use `{"text":"hello world"}` in **Input JSON** and run the workflow. Inspect both step outputs in the result.
 3. Run **factorial calculator** with `{"number":1001}`. Show the failed job and explain how a validation failure differs from a dispatcher interruption.
 
+## Public website
+
+The public profile offers live, no-sign-in examples drawn from published sources. Optional Google sign-in opens a private workspace for custom inputs and saved workflows. The public deployment guide covers HTTPS, configuration, retention, and verification. [Public deployment guide](docs/public-deployment.md)
+
 ## Architecture
 
 ```mermaid
@@ -46,13 +50,13 @@ flowchart LR
 - **Gateway** serves the console and resolves bearer tokens to workspace owners. The scheduler scopes job and workflow queries to that owner. You can add identities using `SOPM_API_TOKENS`, a JSON mapping from owner names to separate tokens.
 - **Scheduler** uses PostgreSQL as both queue and system of record. It claims available jobs with `FOR UPDATE SKIP LOCKED`, commits the claim before calling the worker, and fences writes with a unique claim ID. An interrupted job becomes eligible again after a 45-second lease, with up to three claims. Execution attempts can repeat, so workflows use local functions with no external side effects. [PostgreSQL queue locking behavior](https://www.postgresql.org/docs/current/sql-select.html)
 - **Worker** preloads registered Python functions. Language detection uses pretrained `langdetect` profiles locally, and sentiment uses TextBlob's lexicon-based analyzer. Model scores are estimates, particularly on short or ambiguous text. Scheduling uses database order and availability.
-- **Deployment** keeps PostgreSQL and worker ports private and binds the gateway to loopback. The supplied deployments use warm services, a single database, and an operator-issued token. Cloud operations such as TLS termination, managed identity, retention, and high availability are outside the local demo.
+- **Deployment** keeps PostgreSQL and worker ports private and binds the gateway to loopback. The local profiles use warm services, a single database, and operator-issued tokens. Public mode runs behind an HTTPS reverse proxy and applies guest quotas, browser authentication, and job retention.
 
 ### NLP models and data provenance
 
 - **Language detection.** `langdetect==1.0.9` ships pretrained character n-gram profiles from Nakatani Shuyo's language detector. The upstream profiles were generated from Wikipedia article abstracts. SOPM loads the bundled profiles for inference. [Package documentation](https://pypi.org/project/langdetect/1.0.9/) · [Training corpus reference, section 5.1](https://aclanthology.org/P12-3005.pdf#page=3)
 - **Sentiment analysis.** `textblob==0.20.1` uses the default `PatternAnalyzer` and its bundled English sentiment lexicon to calculate polarity and subjectivity. [TextBlob analyzer documentation](https://textblob.readthedocs.io/en/latest/advanced_usage.html#sentiment-analyzers)
-- **Training and evaluation.** SOPM uses the packaged artifacts for inference only. The dashboard presets and smoke tests use hand-written examples. A labeled NLP accuracy benchmark is pending.
+- **Training and evaluation.** SOPM uses the packaged artifacts for inference only. Local dashboard presets and smoke tests use hand-written examples. The public demo uses attributed published text and census data. A labeled NLP accuracy benchmark is pending.
 - **Operational storage.** PostgreSQL stores job inputs, results, queue state, and saved workflows. The worker reads the NLP artifacts from the installed packages.
 
 ### API
@@ -94,7 +98,7 @@ With Node.js 22 or newer and the demo running, execute the smoke test from the r
 node --env-file=.env backend/scripts/smoke.mjs
 ```
 
-The test checks gateway health, dashboard assets, request validation, language detection, sentiment, CSV processing, job failure, and workflow execution. Set `SOPM_URL` for Minikube and `SOPM_SMOKE_SECOND_TOKEN` to a token configured for a second owner to include isolation checks. The smoke test passed on Docker Compose and Minikube. In Compose, the browser test also covered sign-in, job submission, workflow creation and deletion, and a mobile viewport. An interrupted job recovered on its second attempt after a scheduler restart. The GitHub Actions workflow starts Compose and runs the API smoke test with two owners.
+The test checks gateway health, dashboard assets, request validation, language detection, sentiment, CSV processing, job failure, and workflow execution. Set `SOPM_URL` for Minikube and `SOPM_SMOKE_SECOND_TOKEN` to a token configured for a second owner to include isolation checks. The smoke test passed on Docker Compose and Minikube. In Compose, the browser test also covered sign-in, job submission, workflow creation and deletion, and a mobile viewport. An interrupted job recovered on its second attempt after a scheduler restart. GitHub Actions runs the local API smoke test with two owners and verifies public sessions, origin checks, the published examples, submission limits, and Python dependency advisories.
 
 See [Security review](SECURITY.md) for findings, fixes, and deployment boundaries.
 

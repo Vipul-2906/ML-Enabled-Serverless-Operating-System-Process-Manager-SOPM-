@@ -1,0 +1,33 @@
+# Public mode keeps the gateway on loopback. Put an HTTPS reverse proxy in front.
+services:
+  gateway:
+    environment:
+      SOPM_PUBLIC_MODE: "1"
+      SOPM_PUBLIC_URL: ${SOPM_PUBLIC_URL:?Set the external HTTPS origin}
+      SOPM_SESSION_SECRET: ${SOPM_SESSION_SECRET:?Generate a separate session secret}
+      SOPM_GOOGLE_CLIENT_ID: ${SOPM_GOOGLE_CLIENT_ID:-}
+      SOPM_GOOGLE_CLIENT_SECRET: ${SOPM_GOOGLE_CLIENT_SECRET:-}
+
+  scheduler:
+    environment:
+      SOPM_PUBLIC_MODE: "1"
+      DATABASE_URL: ${DATABASE_URL:-}
+      SOPM_DB_SSLMODE: ${SOPM_DB_SSLMODE:-require}
+
+  worker:
+    environment:
+      SOPM_PUBLIC_MODE: "1"
+
+  postgres:
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        umask 077
+        mkdir -p /tmp/sopm-db-tls
+        openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj /CN=postgres \
+          -keyout /tmp/sopm-db-tls/server.key -out /tmp/sopm-db-tls/server.crt
+        chown -R postgres:postgres /tmp/sopm-db-tls
+        exec /usr/local/bin/docker-entrypoint.sh postgres \
+          -c ssl=on -c ssl_cert_file=/tmp/sopm-db-tls/server.crt -c ssl_key_file=/tmp/sopm-db-tls/server.key \
+          -c log_min_error_statement=panic -c log_error_verbosity=terse

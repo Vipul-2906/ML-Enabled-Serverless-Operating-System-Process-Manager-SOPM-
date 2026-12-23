@@ -13,52 +13,69 @@ import psycopg2
 import requests
 from flask import Flask, g, jsonify, request
 from psycopg2.extras import Json, RealDictCursor
+from psycopg2.pool import PoolError, ThreadedConnectionPool
 from waitress import serve
 
 from common import (
-    ApiError, JOB_STATUSES, configure_api, enabled_catalog, json_bytes, json_object, json_size,
-    require_internal, require_secret, validate_function, validate_payload, validate_steps,
+    ApiError, DEMO_CASES, JOB_STATUSES, MAX_REQUEST_BYTES, PUBLIC_MODE, configure_api,
+    enabled_catalog, json_bytes, json_object, json_size, require_internal, require_secret,
+    service_url, validate_function, validate_payload, validate_steps,
 )
 
 app = Flask(__name__)
 configure_api(app)
 logging.basicConfig(level=logging.INFO)
 INTERNAL_TOKEN = require_secret("SOPM_INTERNAL_TOKEN")
-DB_PASSWORD = require_secret("POSTGRES_PASSWORD")
-WORKER = os.getenv("SOPM_WORKER_URL", "http://worker:8080").rstrip("/")
+DATABASE_URL = os.getenv("DATABASE_URL", "")
+PUBLIC_SSL_MODE = os.getenv("SOPM_DB_SSLMODE", "require")
+if PUBLIC_MODE and PUBLIC_SSL_MODE not in {"require", "verify-ca", "verify-full"}:
+    raise RuntimeError("Public mode requires an encrypted database connection")
+WORKER = service_url("WORKER", "worker:8080")
 FUNCTIONS = {item["name"] for group in enabled_catalog().values() for item in group}
 MAX_OPEN_JOBS = 10
 MAX_WORKFLOWS = 30
 MAX_ATTEMPTS = 3
+pool = None
 dispatcher = None
+
+
+def open_pool():
+    options = {"connect_timeout": 3, "options": "-c timezone=UTC -c statement_timeout=4000"}
+    if PUBLIC_MODE:
+        options["sslmode"] = PUBLIC_SSL_MODE
+    if DATABASE_URL:
+        return ThreadedConnectionPool(1, 10, DATABASE_URL, **options)
+    return ThreadedConnectionPool(
+        1, 10, host=os.getenv("POSTGRES_HOST", "postgres"),
+        port=os.getenv("POSTGRES_PORT", "5432"), dbname=os.getenv("POSTGRES_DB", "sopm"),
+        user=os.getenv("POSTGRES_USER", "sopm"), password=require_secret("POSTGRES_PASSWORD"),
+        **options,
+    )
 
 
 @contextmanager
 def database():
-    connection = psycopg2.connect(
-        host=os.getenv("POSTGRES_HOST", "postgres"),
-        port=os.getenv("POSTGRES_PORT", "5432"),
-        dbname=os.getenv("POSTGRES_DB", "sopm"),
-        user=os.getenv("POSTGRES_USER", "sopm"),
-        password=DB_PASSWORD,
-        connect_timeout=3,
-        options="-c timezone=UTC -c statement_timeout=4000",
-    )
+    connection = pool.getconn()
     try:
         with connection, connection.cursor(cursor_factory=RealDictCursor) as cursor:
             yield cursor
     finally:
-        connection.close()
+        pool.putconn(connection, close=bool(connection.closed))
 
 
 def migrate():
+    global pool
     for attempt in range(20):
         try:
+            pool = open_pool()
             with database() as cursor:
                 cursor.execute("SELECT pg_advisory_xact_lock(77842)")
                 cursor.execute(Path(__file__).with_name("schema.sql").read_text(encoding="utf-8"))
             return
         except psycopg2.OperationalError:
+            if pool is not None:
+                pool.closeall()
+                pool = None
             if attempt == 19:
                 raise
             app.logger.info("Waiting for PostgreSQL to initialize")
@@ -73,9 +90,16 @@ def authenticate():
     g.owner = request.headers.get("X-SOPM-Owner", "")
     if not g.owner:
         raise ApiError("Owner is required", 401)
+    if PUBLIC_MODE:
+        if g.owner.startswith("guest-") and request.endpoint in {"submit_demo", "status"}:
+            return
+        if g.owner.startswith("oidc-") and request.endpoint != "submit_demo":
+            return
+        raise ApiError("Workspace is not allowed for this route", 403)
 
 
 @app.errorhandler(psycopg2.Error)
+@app.errorhandler(PoolError)
 def database_error(error):
     app.logger.error("Database operation failed: %s", type(error).__name__)
     return jsonify(error="Database unavailable"), 503
@@ -106,14 +130,49 @@ def lock_owner(cursor):
     cursor.execute("SELECT pg_advisory_xact_lock(77843, hashtext(%s))", (g.owner,))
 
 
+def reserve_submissions(cursor, bucket, window, limit):
+    cursor.execute(
+        """INSERT INTO submission_limits (bucket, window_start, accepted)
+           VALUES (%s, date_trunc(%s, NOW()), 1)
+           ON CONFLICT (bucket, window_start) DO UPDATE
+               SET accepted = submission_limits.accepted + 1
+               WHERE submission_limits.accepted < %s
+           RETURNING accepted""",
+        (bucket, window, limit),
+    )
+    if cursor.fetchone() is None:
+        seconds = 60 if window == "minute" else 86400
+        retry_after = seconds - int(time.time()) % seconds
+        raise ApiError("Submission limit reached. Try again later.", 429, retry_after=retry_after)
+
+
+def enforce_public_capacity(cursor, guest):
+    # Serialize admission across replicas so a burst cannot overfill the queue.
+    cursor.execute("SELECT pg_advisory_xact_lock(77844)")
+    population = "guest" if guest else "account"
+    reserve_submissions(cursor, f"{population}:all", "day", 1000 if guest else 500)
+    reserve_submissions(cursor, f"{population}:all", "minute", 24 if guest else 40)
+    reserve_submissions(cursor, g.owner, "minute", 4 if guest else 10)
+    cursor.execute(
+        """SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE owner LIKE 'guest-%') AS guests
+           FROM jobs WHERE owner IS NOT NULL AND status IN ('pending', 'running')"""
+    )
+    active = cursor.fetchone()
+    if active["total"] >= 32 or (guest and active["guests"] >= 8):
+        raise ApiError("The queue is busy. Try again shortly.", 429, retry_after=5)
+
+
 def enqueue(cursor, name, payload, steps, workflow_id=None):
+    guest = PUBLIC_MODE and g.owner.startswith("guest-")
+    if PUBLIC_MODE:
+        enforce_public_capacity(cursor, guest)
     lock_owner(cursor)
     cursor.execute(
         "SELECT COUNT(*) AS total FROM jobs WHERE owner = %s AND status IN ('pending', 'running')",
         (g.owner,),
     )
-    if cursor.fetchone()["total"] >= MAX_OPEN_JOBS:
-        raise ApiError("Active job limit reached. Wait for a job to finish.", 429)
+    if cursor.fetchone()["total"] >= (1 if guest else MAX_OPEN_JOBS):
+        raise ApiError("Wait for your active job to finish.", 429, retry_after=3)
     cursor.execute(
         """INSERT INTO jobs (owner, function_name, payload, steps, workflow_id, status, created_at)
            VALUES (%s, %s, %s, %s, %s, 'pending', NOW() AT TIME ZONE 'UTC')
@@ -130,6 +189,17 @@ def submit_job():
     payload = validate_payload(data.get("payload", {}))
     with database() as cursor:
         return enqueue(cursor, name, payload, [{"function_name": name}])
+
+
+if PUBLIC_MODE:
+    @app.post("/demo/<case_id>")
+    def submit_demo(case_id):
+        case = DEMO_CASES.get(case_id)
+        if case is None:
+            raise ApiError("Demo case not found", 404)
+        name = case["function_name"]
+        with database() as cursor:
+            return enqueue(cursor, name, case["payload"], [{"function_name": name}])
 
 
 def serialize_job(row):
@@ -215,20 +285,26 @@ def workflows():
         raise ApiError("name must contain 1 to 100 printable characters")
     json_size(name)
     steps = validate_steps(data.get("steps"), FUNCTIONS)
-    try:
-        with database() as cursor:
-            lock_owner(cursor)
-            cursor.execute("SELECT COUNT(*) AS total FROM workflows WHERE owner = %s", (g.owner,))
-            if cursor.fetchone()["total"] >= MAX_WORKFLOWS:
-                raise ApiError("Workflow limit reached", 429)
-            cursor.execute(
-                """INSERT INTO workflows (owner, name, steps) VALUES (%s, %s, %s)
-                   RETURNING id, name, steps, created_at""",
-                (g.owner, name.strip(), Json(steps)),
-            )
-            row = cursor.fetchone()
-    except psycopg2.errors.UniqueViolation as error:
-        raise ApiError("A workflow already has that name", 409) from error
+    with database() as cursor:
+        if PUBLIC_MODE:
+            cursor.execute("SELECT pg_advisory_xact_lock(77845)")
+            reserve_submissions(cursor, "workflows:all", "day", 200)
+            cursor.execute("SELECT COUNT(*) AS total FROM workflows WHERE owner LIKE 'oidc-%'")
+            if cursor.fetchone()["total"] >= 1000:
+                raise ApiError("Workspace storage is full", 429)
+        lock_owner(cursor)
+        cursor.execute("SELECT COUNT(*) AS total FROM workflows WHERE owner = %s", (g.owner,))
+        if cursor.fetchone()["total"] >= MAX_WORKFLOWS:
+            raise ApiError("Workflow limit reached", 429)
+        cursor.execute(
+            """INSERT INTO workflows (owner, name, steps) VALUES (%s, %s, %s)
+               ON CONFLICT (owner, name) DO NOTHING
+               RETURNING id, name, steps, created_at""",
+            (g.owner, name.strip(), Json(steps)),
+        )
+        row = cursor.fetchone()
+        if row is None:
+            raise ApiError("A workflow already has that name", 409)
     return jsonify(row), 201
 
 
@@ -281,7 +357,8 @@ def claim():
             """WITH next_job AS (
                    SELECT id FROM jobs
                    WHERE owner IS NOT NULL AND attempts < %s
-                     AND (status = 'pending' OR (status = 'running' AND lease_until <= NOW()))
+                     AND ((status = 'pending' AND available_at <= NOW())
+                          OR (status = 'running' AND lease_until <= NOW()))
                    ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED
                )
                UPDATE jobs AS job
@@ -289,7 +366,7 @@ def claim():
                    lease_until = NOW() + INTERVAL '45 seconds',
                    started_at = COALESCE(started_at, NOW())
                FROM next_job WHERE job.id = next_job.id
-               RETURNING job.id, job.steps, job.payload, job.claim_id""",
+               RETURNING job.id, job.steps, job.payload, job.claim_id, job.attempts""",
             (MAX_ATTEMPTS, claim_id),
         )
         return cursor.fetchone()
@@ -297,25 +374,38 @@ def claim():
 
 def dispatch(job):
     started = time.monotonic()
+    retryable = False
     state = "failed"
     try:
         response = requests.post(
             f"{WORKER}/execute",
             headers={"X-SOPM-Internal": INTERNAL_TOKEN, "Content-Type": "application/json"},
             data=json_bytes({"steps": job["steps"], "payload": job["payload"]}),
-            timeout=(2, 15), allow_redirects=False,
+            timeout=(2, 25), allow_redirects=False,
         )
         if response.status_code == 200:
-            state = "completed"
             result = response.json()
+            state = "completed"
         elif response.status_code == 422:
             result = response.json()
         else:
-            result = {"error": "Execution service rejected the job"}
+            retryable = response.status_code >= 500 or response.status_code == 429
+            result = {"error": "The execution service could not finish the job"}
     except requests.RequestException:
-        result = {"error": "Execution service unavailable or timed out"}
+        retryable = True
+        result = {"error": "The execution service was unavailable"}
     elapsed = round((time.monotonic() - started) * 1000, 2)
     with database() as cursor:
+        if retryable and job["attempts"] < MAX_ATTEMPTS:
+            cursor.execute(
+                """UPDATE jobs SET status = 'pending', claim_id = NULL, lease_until = NULL,
+                       available_at = NOW() + %s * INTERVAL '1 second'
+                   WHERE id = %s AND claim_id = %s""",
+                (2 ** job["attempts"], job["id"], job["claim_id"]),
+            )
+            if cursor.rowcount:
+                app.logger.info("job_id=%s retry_after_attempt=%s", job["id"], job["attempts"])
+            return
         # A former dispatcher cannot overwrite a newer claim's result.
         cursor.execute(
             """UPDATE jobs SET status = %s, result = %s, execution_time_ms = %s,
@@ -323,11 +413,36 @@ def dispatch(job):
                WHERE id = %s AND claim_id = %s""",
             (state, json.dumps(result, allow_nan=False), elapsed, job["id"], job["claim_id"]),
         )
+        if cursor.rowcount:
+            app.logger.info(
+                "job_id=%s status=%s attempts=%s dispatch_ms=%.2f",
+                job["id"], state, job["attempts"], elapsed,
+            )
+
+
+def prune_expired_records():
+    with database() as cursor:
+        cursor.execute("SELECT pg_try_advisory_xact_lock(77846) AS acquired")
+        if not cursor.fetchone()["acquired"]:
+            return
+        cursor.execute(
+            """DELETE FROM jobs WHERE id IN (
+                   SELECT id FROM jobs WHERE
+                       (owner LIKE 'guest-%' AND completed_at < (NOW() AT TIME ZONE 'UTC') - INTERVAL '1 hour')
+                       OR (owner LIKE 'oidc-%' AND completed_at < (NOW() AT TIME ZONE 'UTC') - INTERVAL '24 hours')
+                   ORDER BY completed_at LIMIT 1000
+               )"""
+        )
+        cursor.execute("DELETE FROM submission_limits WHERE window_start < NOW() - INTERVAL '2 days'")
 
 
 def dispatch_forever():
+    next_cleanup = 0
     while True:
         try:
+            if PUBLIC_MODE and time.monotonic() >= next_cleanup:
+                next_cleanup = time.monotonic() + 300
+                prune_expired_records()
             job = claim()
             if job is None:
                 time.sleep(0.3)
@@ -342,4 +457,7 @@ if __name__ == "__main__":
     migrate()
     dispatcher = Thread(target=dispatch_forever, name="dispatcher", daemon=True)
     dispatcher.start()
-    serve(app, host="0.0.0.0", port=8000, threads=8, max_request_body_size=64 * 1024)
+    serve(
+        app, host="0.0.0.0", port=int(os.getenv("PORT", "8000")), threads=8,
+        connection_limit=48, channel_timeout=25, max_request_body_size=MAX_REQUEST_BYTES,
+    )

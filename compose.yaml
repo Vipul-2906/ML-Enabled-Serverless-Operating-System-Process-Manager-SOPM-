@@ -16,7 +16,7 @@ services:
       context: .
       dockerfile: backend/services/gateway/Dockerfile
     environment:
-      SOPM_API_TOKEN: ${SOPM_API_TOKEN:?Set SOPM_API_TOKEN}
+      SOPM_API_TOKEN: ${SOPM_API_TOKEN:-}
       SOPM_API_TOKENS: ${SOPM_API_TOKENS:-}
       SOPM_INTERNAL_TOKEN: ${SOPM_INTERNAL_TOKEN:?Set SOPM_INTERNAL_TOKEN}
       SOPM_ENABLE_EXTERNAL_APIS: ${SOPM_ENABLE_EXTERNAL_APIS:-0}

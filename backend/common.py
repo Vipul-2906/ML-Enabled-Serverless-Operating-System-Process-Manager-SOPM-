@@ -8,12 +8,14 @@ from pathlib import Path
 from flask import jsonify, request
 from werkzeug.exceptions import HTTPException
 
+PUBLIC_MODE = os.getenv("SOPM_PUBLIC_MODE") == "1"
 MAX_REQUEST_BYTES = 64 * 1024
 MAX_INPUT_BYTES = 24 * 1024
 MAX_RESULT_BYTES = 256 * 1024
 MAX_STEPS = 5
 JOB_STATUSES = ("pending", "running", "completed", "failed")
 CATALOG = json.loads(Path(__file__).with_name("catalog.json").read_text(encoding="utf-8"))
+DEMO_CASES = json.loads(Path(__file__).with_name("demo_cases.json").read_text(encoding="utf-8"))
 NETWORK_FUNCTIONS = {
     item["name"] for item in CATALOG["api_integrations"]
     if item["name"] != "url_shortener_info"
@@ -23,21 +25,23 @@ RETIRED_FUNCTIONS = {"ip_geolocation", "number_facts", "university_search"}
 
 
 def enabled_catalog():
-    network_enabled = os.getenv("SOPM_ENABLE_EXTERNAL_APIS") == "1"
+    network_enabled = not PUBLIC_MODE and os.getenv("SOPM_ENABLE_EXTERNAL_APIS") == "1"
     return {
         category: [
             item for item in items
             if item["name"] not in RETIRED_FUNCTIONS and item["name"] != "password_generator"
             and (network_enabled or item["name"] not in NETWORK_FUNCTIONS)
+            and (not PUBLIC_MODE or item["name"] != "url_shortener_info")
         ]
         for category, items in CATALOG.items()
     }
 
 
 class ApiError(Exception):
-    def __init__(self, message, status=400):
+    def __init__(self, message, status=400, *, retry_after=None):
         super().__init__(message)
         self.status = status
+        self.retry_after = retry_after
 
 
 def configure_api(app):
@@ -46,7 +50,8 @@ def configure_api(app):
 
     @app.errorhandler(ApiError)
     def api_error(error):
-        return jsonify(error=str(error)), error.status
+        headers = {"Retry-After": str(error.retry_after)} if error.retry_after is not None else {}
+        return jsonify(error=str(error)), error.status, headers
 
     @app.errorhandler(HTTPException)
     def http_error(error):
@@ -56,6 +61,11 @@ def configure_api(app):
     def unexpected_error(error):
         app.logger.exception("Unhandled service error")
         return jsonify(error="Internal service error"), 500
+
+
+def service_url(name, default):
+    address = os.getenv(f"SOPM_{name}_URL") or os.getenv(f"SOPM_{name}_ADDRESS") or default
+    return (address if "://" in address else f"http://{address}").rstrip("/")
 
 
 def require_secret(name):
@@ -72,7 +82,10 @@ def require_internal(secret):
 
 
 def json_object():
-    data = request.get_json()
+    try:
+        data = request.get_json()
+    except (RecursionError, ValueError) as error:
+        raise ApiError("Expected valid JSON") from error
     if not isinstance(data, dict):
         raise ApiError("Expected a JSON object")
     json_bytes(data)

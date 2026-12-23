@@ -36,6 +36,33 @@ jobs:
         run: |
           node --check frontend/script.js
           node --env-file=.env backend/scripts/smoke.mjs
+      - name: Start public configuration
+        shell: bash
+        run: |
+          export SOPM_PUBLIC_URL=https://sopm.example.org
+          SOPM_SESSION_SECRET="$(openssl rand -hex 32)"
+          export SOPM_SESSION_SECRET
+          export SOPM_PORT=18080
+          printf 'SOPM_PUBLIC_URL=%s\n' "$SOPM_PUBLIC_URL" >> "$GITHUB_ENV"
+          docker compose --project-name sopm-public-ci -f compose.yaml -f compose.public.yaml \
+            up --build --detach --wait
+      - name: Verify public access and limits
+        env:
+          SOPM_TEST_URL: http://127.0.0.1:18080
+        run: node backend/scripts/public-smoke.mjs
+      - name: Audit installed Python dependencies
+        shell: bash
+        run: |
+          for service in gateway scheduler worker; do
+            docker run --rm --entrypoint python "sopm-public-ci-$service:latest" -m pip freeze
+          done | sort -u | docker run --rm -i python:3.12-slim-trixie sh -ec '
+            cat > /tmp/sopm-runtime.txt
+            python -m venv /tmp/audit
+            /tmp/audit/bin/pip install --quiet pip-audit==2.10.1
+            /tmp/audit/bin/pip-audit --no-deps --disable-pip -r /tmp/sopm-runtime.txt
+          '
       - name: Inspect service logs on failure
         if: failure()
-        run: docker compose logs --no-color
+        run: |
+          docker compose logs --no-color
+          docker ps -a --filter name=sopm-public-ci

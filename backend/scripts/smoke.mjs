@@ -77,6 +77,12 @@ const csv = await submit("csv_parser", { csv_data: "name,score\nAsha,72\n" });
 assert.equal(csv.status, "completed");
 assert.equal(csv.result.result.head[0].score, 72);
 
+const qr = await submit("qr_code_generator", { text: "https://www.gutenberg.org/ebooks/800" });
+assert.equal(qr.status, "completed");
+const png = Buffer.from(qr.result.result.qr_code_base64, "base64");
+assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+assert.ok(png.length > 8);
+
 const failed = await submit("factorial_calculator", { number: 1001 });
 assert.equal(failed.status, "failed");
 assert.match(failed.result.error, /1000/);

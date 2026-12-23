@@ -1,6 +1,7 @@
 import hashlib
 import base64
 import qrcode
+from qrcode.image.pure import PyPNGImage
 import io
 from typing import Dict, Any
 import random
@@ -59,10 +60,10 @@ def qr_code_generator(payload: Dict[str, Any]) -> Dict[str, Any]:
         qr.add_data(text)
         qr.make(fit=True)
         
-        img = qr.make_image(fill_color="black", back_color="white")
+        img = qr.make_image(image_factory=PyPNGImage)
         
         buffered = io.BytesIO()
-        img.save(buffered, format="PNG")
+        img.save(buffered)
         img_str = base64.b64encode(buffered.getvalue()).decode()
         
         return {
