@@ -1,0 +1,41 @@
+name: Demo smoke test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Generate temporary credentials
+        shell: bash
+        run: |
+          {
+            printf 'SOPM_API_TOKEN=%s\n' "$(openssl rand -hex 32)"
+            printf 'SOPM_INTERNAL_TOKEN=%s\n' "$(openssl rand -hex 32)"
+            printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 32)"
+          } > .env
+          verifier="$(openssl rand -hex 32)"
+          echo "::add-mask::$verifier"
+          printf 'SOPM_SMOKE_SECOND_TOKEN=%s\n' "$verifier" >> "$GITHUB_ENV"
+          printf 'SOPM_API_TOKENS={"verifier":"%s"}\n' "$verifier" >> "$GITHUB_ENV"
+      - name: Build and start
+        run: docker compose up --build --detach --wait
+      - name: Check the dashboard and API
+        run: |
+          node --check frontend/script.js
+          node --env-file=.env backend/scripts/smoke.mjs
+      - name: Inspect service logs on failure
+        if: failure()
+        run: docker compose logs --no-color

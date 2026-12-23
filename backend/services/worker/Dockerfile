@@ -1,19 +1,11 @@
-FROM python:3.11-slim
-
+FROM python:3.12-slim-trixie
 WORKDIR /app
-
-# Install dependencies
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
-# Download textblob corpora
-RUN python -m textblob.download_corpora
-
-# Copy application
-COPY . .
-
-# Expose port
+ENV PYTHONPATH=/app/backend PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1
+COPY backend/services/worker/requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt
+COPY backend/common.py backend/catalog.json ./backend/
+COPY backend/services/worker/main.py ./backend/services/worker/
+COPY backend/services/worker/functions/ ./backend/services/worker/functions/
+USER 10001:10001
 EXPOSE 8080
-
-# Run application
-CMD ["python", "main.py"]
+CMD ["python", "backend/services/worker/main.py"]

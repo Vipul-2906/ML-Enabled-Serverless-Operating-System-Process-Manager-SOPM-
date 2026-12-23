@@ -1,4 +1,5 @@
 from textblob import TextBlob
+from langdetect import DetectorFactory, detect_langs
 import re
 from collections import Counter
 from typing import Dict, Any
@@ -61,16 +62,20 @@ def text_summarizer(payload: Dict[str, Any]) -> Dict[str, Any]:
     except Exception as e:
         return {'success': False, 'error': str(e)}
 
+DetectorFactory.seed = 0
+
+
 def language_detector(payload: Dict[str, Any]) -> Dict[str, Any]:
-    """Detect language of text"""
+    """Classify language locally using pretrained language profiles."""
     try:
-        text = payload.get('text', '')
-        blob = TextBlob(text)
-        
+        text = payload.get('text', '').strip()
+        if not 20 <= len(text) <= 10000:
+            return {'success': False, 'error': 'Supply 20 to 10,000 characters for language detection'}
+        prediction = detect_langs(text)[0]
         return {
             'success': True,
-            'language': blob.detect_language(),
-            'confidence': 'high'
+            'language': prediction.lang,
+            'confidence': round(prediction.prob, 4)
         }
     except Exception as e:
         return {'success': False, 'error': str(e)}
@@ -249,8 +254,10 @@ def text_replacer(payload: Dict[str, Any]) -> Dict[str, Any]:
         find = payload.get('find', '')
         replace = payload.get('replace', '')
         
-        replaced = text.replace(find, replace)
         count = text.count(find)
+        if len(text) + count * (len(replace) - len(find)) > 262144:
+            return {'success': False, 'error': 'Replacements would exceed the output limit'}
+        replaced = text.replace(find, replace)
         
         return {
             'success': True,
@@ -332,10 +339,16 @@ def word_replacer(payload: Dict[str, Any]) -> Dict[str, Any]:
     try:
         text = payload.get('text', '')
         replacements = payload.get('replacements', {})
+        if len(replacements) > 50:
+            return {'success': False, 'error': 'At most 50 replacements are allowed'}
         
         replaced_text = text
         for old_word, new_word in replacements.items():
-            replaced_text = re.sub(r'\b' + old_word + r'\b', new_word, replaced_text)
+            if not old_word:
+                return {'success': False, 'error': 'Replacement words must be non-empty'}
+            if len(replaced_text) * max(1, len(new_word)) > 262144:
+                return {'success': False, 'error': 'Replacements would exceed the output limit'}
+            replaced_text = re.sub(r'\b' + re.escape(old_word) + r'\b', lambda match: new_word, replaced_text)
         
         return {
             'success': True,

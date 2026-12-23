@@ -1,130 +1,98 @@
 # SOPM — Serverless Operating System Process Manager
 
-**Zero Cold Start • 100 Pre-loaded Functions • User Upload Support • Kubernetes Native**
+SOPM runs JSON requests as asynchronous function jobs. An authenticated web console lets you submit work, follow it through the queue, and inspect results. The default catalog exposes **80 local operations**, including language detection, sentiment analysis, CSV processing, and numerical utilities. You can save a workflow of up to five registered functions and pass fields between steps.
 
-SOPM is a **serverless execution platform** that acts like an **operating system process manager** — capable of executing hundreds of functions instantly with near-zero cold starts, full user upload support, and dynamic sandboxing using **gVisor**.
+![SOPM dashboard running an offline language detection job](docs/dashboard.png)
 
----
+## Run the demo
 
-## Features
+Start Docker Desktop in Linux container mode, then run this from the repository root in PowerShell.
 
-- **Zero Cold Start:** Pre-loaded functions execute in under **50ms**
-- **100 Built-in Functions:** Covering math, text, data, and utility operations
-- **Serverless Execution:** Functions run as ephemeral Kubernetes jobs
-- **User Uploads:** Upload and execute your own custom functions dynamically
-- **Sandboxed Runtime:** Secure execution with **gVisor**
-- **Auto-Scaling:** Kubernetes HPA enables dynamic scaling under load
-- **Two-Phase Architecture:** Pre-loaded (Phase 1) and User Upload (Phase 2) pipelines
-
----
-
-## Architecture Overview
-
-```
-Phase 1: Pre-loaded Functions
-User → Gateway → Scheduler → Worker (100 preloaded functions) → Result
-
-Phase 2: User Uploads
-User → Gateway → Function Registry → Image Builder
-     → Container Registry → Scheduler → Dynamic K8s Job (gVisor) → Result
+```powershell
+.\backend\scripts\start-demo.ps1
 ```
 
----
+Open [the local console](http://127.0.0.1:8080). Enter the value of `SOPM_API_TOKEN` from the generated `.env` file. The launcher generates credentials on first run and reuses them on restart. Pass `-Port 8082` on the first run if port 8080 is occupied, or edit `SOPM_PORT` in your existing `.env`.
 
-## Project Structure
-
-```
-sopm/
-├── services/
-│   ├── gateway/              # Main entrypoint and API gateway
-│   ├── scheduler/            # Job distribution and orchestration
-│   ├── worker/               # Executes preloaded functions
-│   ├── function-registry/    # Handles user-uploaded functions
-│   └── image-builder/        # Builds Docker images dynamically
-│
-├── infra/
-│   └── k8s/                  # Kubernetes manifests for all services
-│
-├── scripts/                  # Deployment and testing scripts
-│
-├── keys/                     # (Local only) Service keys and secrets
-└── README.md
-```
-
----
-
-## ⚙️ Quick Start
-
-### Prerequisites
+On Linux or macOS, create the credentials with OpenSSL, then start Compose from the repository root.
 
 ```bash
-# Start Minikube
-minikube start 
-
-# Verify setup
-kubectl version
+if [ ! -e .env ]; then
+  (umask 077
+   printf 'SOPM_API_TOKEN=%s\nSOPM_INTERNAL_TOKEN=%s\nPOSTGRES_PASSWORD=%s\n' \
+     "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env)
+fi
+docker compose up --build --detach --wait
 ```
 
-### Phase 1 — Deploy Pre-loaded Functions
+Use `docker compose ps` to inspect health and `docker compose down` to stop the demo while retaining the PostgreSQL volume.
 
-```bash
-cd scripts
-./deploy.sh
+### Three-minute interview demo
+
+1. Run **language detector** with the prefilled French sample. Open the job result to show the language code and model score. Run **sentiment analysis** with the supplied example to show polarity and subjectivity.
+2. Select **Reverse and count** if it is already saved, or expand **Create a workflow** and save the prefilled example. Use `{"text":"hello world"}` in **Input JSON** and run the workflow. Inspect both step outputs in the result.
+3. Run **factorial calculator** with `{"number":1001}`. Show the failed job and explain how a validation failure differs from a dispatcher interruption.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    UI[Dashboard or API client] -->|Bearer token| G[Flask gateway]
+    G -->|Authenticated owner| S[Scheduler and dispatcher]
+    S -->|Jobs, leases, and workflows| P[(PostgreSQL)]
+    S -->|Registered operation| W[Warm worker]
 ```
 
-### Phase 2 — Enable User Uploads
+- **Gateway** serves the console and resolves bearer tokens to workspace owners. The scheduler scopes job and workflow queries to that owner. You can add identities using `SOPM_API_TOKENS`, a JSON mapping from owner names to separate tokens.
+- **Scheduler** uses PostgreSQL as both queue and system of record. It claims available jobs with `FOR UPDATE SKIP LOCKED`, commits the claim before calling the worker, and fences writes with a unique claim ID. An interrupted job becomes eligible again after a 45-second lease, with up to three claims. Execution attempts can repeat, so workflows use local functions with no external side effects. [PostgreSQL queue locking behavior](https://www.postgresql.org/docs/current/sql-select.html)
+- **Worker** preloads registered Python functions. Language detection uses pretrained `langdetect` profiles locally, and sentiment uses TextBlob's lexicon-based analyzer. Model scores are estimates, particularly on short or ambiguous text. Scheduling uses database order and availability.
+- **Deployment** keeps PostgreSQL and worker ports private and binds the gateway to loopback. The supplied deployments use warm services, a single database, and an operator-issued token. Cloud operations such as TLS termination, managed identity, retention, and high availability are outside the local demo.
 
-```bash
-./setup_gvisor.sh
-./deploy_phase2.sh
-./apply_phase2_schema.sh
+### API
+
+Send `Authorization: Bearer <SOPM_API_TOKEN>` with all `/api/` requests.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/functions` | List enabled functions and descriptions |
+| POST | `/api/execute` | Queue a function with `function_name` and a JSON-object `payload` |
+| GET | `/api/status/<job_id>` | Read an owned job, its result, and attempt count |
+| GET | `/api/jobs?limit=25&status=completed` | List recent jobs, optionally filtered by status |
+| GET | `/api/stats` | Read workspace counts and average execution time |
+| GET, POST | `/api/user-functions` | List or create saved workflows |
+| GET, DELETE | `/api/user-functions/<uuid>` | Read or delete an owned workflow |
+| POST | `/api/user-functions/<uuid>/execute` | Queue a saved workflow with a JSON-object `payload` |
+
+A workflow definition contains `name` and `steps`. The first step receives the request payload plus any configured fields. A later step receives only its configured fields and the previous result fields named in `from_previous`. For example, `{"text":"reversed"}` maps the previous step's `reversed` result into the next step's `text` argument. Each queued job stores a snapshot of its workflow.
+
+The dashboard reports scheduler-to-worker elapsed time in milliseconds. The result body also includes time spent executing inside the worker. Queue wait, client polling, and container startup are separate measurements.
+
+## Kubernetes on Minikube
+
+Use a dedicated Docker-backed profile with a network-policy-capable CNI. Create `.env` as in the Compose quick start. The script loads content-tagged local images, installs the manifests and secrets, and waits for rollouts. [Minikube image loading](https://minikube.sigs.k8s.io/docs/commands/image/)
+
+```powershell
+minikube start --profile sopm-demo --driver docker --cpus 2 --memory 2600 --cni=calico
+.\backend\scripts\deploy-kubernetes.ps1
+kubectl --context sopm-demo -n sopm port-forward svc/gateway-service 8081:80
 ```
 
-### Testing the System
+Open [the Minikube console](http://127.0.0.1:8081). The cluster uses its own PostgreSQL volume. The deployment uses a ClusterIP service and port forwarding for access. Run `minikube stop --profile sopm-demo` to stop the cluster while retaining its volume.
 
-```bash
-# Terminal 1: Port forward
-kubectl port-forward -n sopm service/gateway-service 8080:80
+## Verification
 
-# Terminal 2: Run tests
-./test.sh
-./test_user_upload.sh
-./benchmark.sh
+With Node.js 22 or newer and the demo running, execute the smoke test from the repository root.
+
+```powershell
+node --env-file=.env backend/scripts/smoke.mjs
 ```
 
----
+The test checks gateway health, dashboard assets, request validation, language detection, sentiment, CSV processing, job failure, and workflow execution. Set `SOPM_URL` for Minikube and `SOPM_SMOKE_SECOND_TOKEN` to a token configured for a second owner to include isolation checks. The smoke test passed on Docker Compose and Minikube. In Compose, the browser test also covered sign-in, job submission, workflow creation and deletion, and a mobile viewport. An interrupted job recovered on its second attempt after a scheduler restart. The GitHub Actions workflow starts Compose and runs the API smoke test with two owners.
 
-## 📡 API Endpoints
+See [Security review](SECURITY.md) for findings, fixes, and deployment boundaries.
 
-### Pre-loaded Functions
-| Method | Endpoint | Description |
-|--------|-----------|-------------|
-| GET | `/api/functions` | List all 100 functions |
-| POST | `/api/execute` | Execute a function |
-| GET | `/api/status/:id` | Check job status |
-| GET | `/api/stats` | View system statistics |
+## Resume
 
-### User Functions
-| Method | Endpoint | Description |
-|--------|-----------|-------------|
-| POST | `/api/user-functions` | Upload new user function |
-| GET | `/api/user-functions?user_id=xxx` | List user functions |
-| POST | `/api/user-functions/:id/execute` | Execute uploaded function |
-| GET | `/api/status/<job-id>` | Check Result |
+> Built and locally deployed SOPM, an asynchronous function-execution platform with 80 warm operations, offline NLP, and a live dashboard. Implemented owner-scoped job and workflow APIs and a PostgreSQL queue that recovers interrupted executions.
 
----
-
-## 📈 Performance Metrics
-
-| Metric | Average |
-|--------|----------|
-| Cold Start (Pre-loaded) | 0ms |
-| Cold Start (User Upload) | 100–200ms |
-| Throughput | 1000+ executions/sec (cluster) |
-
----
-
-## Contributors
-
-- **Vipul Kumar** 
-
+Interview topics include why the queue and job state share a database, how claim IDs prevent stale dispatchers from overwriting results, and why user-defined workflows compose registered operations. The original prototype is preserved in Git history.

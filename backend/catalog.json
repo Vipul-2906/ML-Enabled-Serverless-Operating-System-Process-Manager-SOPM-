@@ -1,0 +1,412 @@
+{
+  "data_processing": [
+    {
+      "name": "csv_parser",
+      "description": "Parse CSV and return summary statistics"
+    },
+    {
+      "name": "json_validator",
+      "description": "Validate JSON structure"
+    },
+    {
+      "name": "data_aggregator",
+      "description": "Aggregate data by column"
+    },
+    {
+      "name": "data_filter",
+      "description": "Filter data based on conditions"
+    },
+    {
+      "name": "data_sorter",
+      "description": "Sort data by column"
+    },
+    {
+      "name": "deduplicator",
+      "description": "Remove duplicate rows"
+    },
+    {
+      "name": "data_merger",
+      "description": "Merge two datasets"
+    },
+    {
+      "name": "column_renamer",
+      "description": "Rename columns in dataset"
+    },
+    {
+      "name": "missing_value_handler",
+      "description": "Handle missing values"
+    },
+    {
+      "name": "data_transpose",
+      "description": "Transpose dataset"
+    },
+    {
+      "name": "column_selector",
+      "description": "Select specific columns"
+    },
+    {
+      "name": "row_slicer",
+      "description": "Slice rows from dataset"
+    },
+    {
+      "name": "data_groupby",
+      "description": "Group and aggregate data"
+    },
+    {
+      "name": "csv_to_json",
+      "description": "Convert CSV to JSON"
+    },
+    {
+      "name": "json_to_csv",
+      "description": "Convert JSON to CSV"
+    },
+    {
+      "name": "data_pivot",
+      "description": "Pivot data table"
+    },
+    {
+      "name": "data_describe",
+      "description": "Statistical description"
+    },
+    {
+      "name": "column_dropper",
+      "description": "Drop specified columns"
+    },
+    {
+      "name": "data_sampler",
+      "description": "Sample random rows"
+    },
+    {
+      "name": "value_counter",
+      "description": "Count unique values"
+    }
+  ],
+  "text_analysis": [
+    {
+      "name": "sentiment_analysis",
+      "description": "Analyze text sentiment"
+    },
+    {
+      "name": "word_counter",
+      "description": "Count word frequency"
+    },
+    {
+      "name": "text_summarizer",
+      "description": "Summarize text"
+    },
+    {
+      "name": "language_detector",
+      "description": "Detect text language"
+    },
+    {
+      "name": "spam_detector",
+      "description": "Detect spam content"
+    },
+    {
+      "name": "text_cleaner",
+      "description": "Clean and normalize text"
+    },
+    {
+      "name": "keyword_extractor",
+      "description": "Extract keywords"
+    },
+    {
+      "name": "character_counter",
+      "description": "Count characters, words, sentences"
+    },
+    {
+      "name": "text_case_converter",
+      "description": "Convert text case"
+    },
+    {
+      "name": "text_reverser",
+      "description": "Reverse text"
+    },
+    {
+      "name": "palindrome_checker",
+      "description": "Check if palindrome"
+    },
+    {
+      "name": "vowel_counter",
+      "description": "Count vowels and consonants"
+    },
+    {
+      "name": "text_splitter",
+      "description": "Split text by delimiter"
+    },
+    {
+      "name": "text_replacer",
+      "description": "Replace text"
+    },
+    {
+      "name": "email_extractor",
+      "description": "Extract email addresses"
+    },
+    {
+      "name": "url_extractor",
+      "description": "Extract URLs"
+    },
+    {
+      "name": "phone_extractor",
+      "description": "Extract phone numbers"
+    },
+    {
+      "name": "text_truncator",
+      "description": "Truncate text"
+    },
+    {
+      "name": "word_replacer",
+      "description": "Replace specific words"
+    },
+    {
+      "name": "text_diff",
+      "description": "Find text differences"
+    }
+  ],
+  "math_compute": [
+    {
+      "name": "prime_checker",
+      "description": "Check if number is prime"
+    },
+    {
+      "name": "fibonacci_generator",
+      "description": "Generate Fibonacci sequence"
+    },
+    {
+      "name": "factorial_calculator",
+      "description": "Calculate factorial"
+    },
+    {
+      "name": "gcd_calculator",
+      "description": "Calculate GCD"
+    },
+    {
+      "name": "lcm_calculator",
+      "description": "Calculate LCM"
+    },
+    {
+      "name": "power_calculator",
+      "description": "Calculate power"
+    },
+    {
+      "name": "square_root_calculator",
+      "description": "Calculate square root"
+    },
+    {
+      "name": "logarithm_calculator",
+      "description": "Calculate logarithm"
+    },
+    {
+      "name": "percentage_calculator",
+      "description": "Calculate percentage"
+    },
+    {
+      "name": "average_calculator",
+      "description": "Calculate average"
+    },
+    {
+      "name": "median_calculator",
+      "description": "Calculate median"
+    },
+    {
+      "name": "mode_calculator",
+      "description": "Calculate mode"
+    },
+    {
+      "name": "standard_deviation_calculator",
+      "description": "Calculate std deviation"
+    },
+    {
+      "name": "range_calculator",
+      "description": "Calculate range"
+    },
+    {
+      "name": "combination_calculator",
+      "description": "Calculate nCr"
+    },
+    {
+      "name": "permutation_calculator",
+      "description": "Calculate nPr"
+    },
+    {
+      "name": "trigonometry_calculator",
+      "description": "Calculate trig functions"
+    },
+    {
+      "name": "absolute_value",
+      "description": "Calculate absolute value"
+    },
+    {
+      "name": "rounding_calculator",
+      "description": "Round numbers"
+    },
+    {
+      "name": "distance_calculator",
+      "description": "Calculate distance between points"
+    }
+  ],
+  "api_integrations": [
+    {
+      "name": "weather_fetcher",
+      "description": "Get weather data"
+    },
+    {
+      "name": "ip_geolocation",
+      "description": "Get IP geolocation"
+    },
+    {
+      "name": "url_shortener_info",
+      "description": "Generate short URL info"
+    },
+    {
+      "name": "random_quote_generator",
+      "description": "Get inspirational quotes"
+    },
+    {
+      "name": "random_user_generator",
+      "description": "Generate random user data"
+    },
+    {
+      "name": "cat_fact_fetcher",
+      "description": "Get random cat facts"
+    },
+    {
+      "name": "dog_image_fetcher",
+      "description": "Get random dog image"
+    },
+    {
+      "name": "joke_generator",
+      "description": "Get random jokes"
+    },
+    {
+      "name": "advice_generator",
+      "description": "Get random advice"
+    },
+    {
+      "name": "github_user_info",
+      "description": "Get GitHub user info"
+    },
+    {
+      "name": "cryptocurrency_price",
+      "description": "Get crypto prices"
+    },
+    {
+      "name": "country_info",
+      "description": "Get country information"
+    },
+    {
+      "name": "number_facts",
+      "description": "Get number facts"
+    },
+    {
+      "name": "json_placeholder_post",
+      "description": "Get sample posts"
+    },
+    {
+      "name": "bored_activity",
+      "description": "Get activity suggestions"
+    },
+    {
+      "name": "university_search",
+      "description": "Search universities"
+    },
+    {
+      "name": "gender_predictor",
+      "description": "Predict gender from name"
+    },
+    {
+      "name": "age_predictor",
+      "description": "Predict age from name"
+    },
+    {
+      "name": "nationality_predictor",
+      "description": "Predict nationality from name"
+    },
+    {
+      "name": "public_ip_fetcher",
+      "description": "Get public IP address"
+    }
+  ],
+  "utilities": [
+    {
+      "name": "hash_generator",
+      "description": "Generate MD5/SHA hashes"
+    },
+    {
+      "name": "base64_encoder",
+      "description": "Encode to base64"
+    },
+    {
+      "name": "base64_decoder",
+      "description": "Decode from base64"
+    },
+    {
+      "name": "qr_code_generator",
+      "description": "Generate QR codes"
+    },
+    {
+      "name": "password_generator",
+      "description": "Generate secure passwords"
+    },
+    {
+      "name": "uuid_generator",
+      "description": "Generate UUIDs"
+    },
+    {
+      "name": "timestamp_converter",
+      "description": "Convert timestamps"
+    },
+    {
+      "name": "calculator",
+      "description": "Perform calculations"
+    },
+    {
+      "name": "json_formatter",
+      "description": "Format JSON with indentation"
+    },
+    {
+      "name": "json_minifier",
+      "description": "Minify JSON"
+    },
+    {
+      "name": "hex_to_rgb",
+      "description": "Convert HEX to RGB"
+    },
+    {
+      "name": "rgb_to_hex",
+      "description": "Convert RGB to HEX"
+    },
+    {
+      "name": "random_number_generator",
+      "description": "Generate random numbers"
+    },
+    {
+      "name": "string_to_binary",
+      "description": "Convert string to binary"
+    },
+    {
+      "name": "binary_to_string",
+      "description": "Convert binary to string"
+    },
+    {
+      "name": "url_encoder",
+      "description": "URL encode text"
+    },
+    {
+      "name": "url_decoder",
+      "description": "URL decode text"
+    },
+    {
+      "name": "string_sorter",
+      "description": "Sort strings"
+    },
+    {
+      "name": "list_shuffler",
+      "description": "Shuffle lists"
+    },
+    {
+      "name": "text_statistics",
+      "description": "Count words, characters, vowels and consonants"
+    }
+  ]
+}

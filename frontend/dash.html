@@ -1,28 +1,107 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SOPM Dashboard</title>
-    <link rel="stylesheet" href="style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Submit serverless operations, compose workflows, and inspect job results.">
+  <title>SOPM | Operations Console</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/script.js" defer></script>
 </head>
 <body>
-    <h1>Serverless OS Process Manager</h1>
-    <table id="processTable">
-        <thead>
-            <tr>
-                <th>Process Name</th>
-                <th>Status</th>
-                <th>CPU</th>
-                <th>Memory</th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-            <!-- Processes will be dynamically inserted here -->
-        </tbody>
-    </table>
+  <header class="topbar">
+    <div class="shell topbar-content">
+      <a class="brand" href="/">SOPM<span>Operations Console</span></a>
+      <span id="connection" class="connection">Disconnected</span>
+    </div>
+  </header>
 
-    <script src="script.js"></script>
+  <main class="shell">
+    <div class="intro">
+      <div>
+        <h1>Serverless operations</h1>
+        <p>Run preloaded functions, build workflows, and inspect execution results.</p>
+      </div>
+      <form id="connect-form" class="connect-form">
+        <label for="token">API token</label>
+        <div class="control-row">
+          <input id="token" type="password" autocomplete="off" required>
+          <button id="connect-button" type="submit">Connect</button>
+          <button id="disconnect-button" class="secondary" type="button" hidden>Disconnect</button>
+        </div>
+      </form>
+    </div>
+    <p id="notice" role="status" class="notice" hidden></p>
+
+    <dl class="metrics" aria-label="Job metrics">
+      <div><dt>Queued</dt><dd id="pending">—</dd></div>
+      <div><dt>Running</dt><dd id="running">—</dd></div>
+      <div><dt>Completed</dt><dd id="completed">—</dd></div>
+      <div><dt>Failed</dt><dd id="failed">—</dd></div>
+      <div><dt>Avg. execution</dt><dd id="average">—</dd></div>
+    </dl>
+
+    <div class="workspace">
+      <section class="panel" aria-labelledby="execute-title">
+        <h2 id="execute-title">Run a function</h2>
+        <form id="execute-form">
+          <label for="function">Function</label>
+          <select id="function" required disabled><option value="">Connect to load functions</option></select>
+          <p id="function-description" class="help">Choose a function from the catalog.</p>
+          <label for="payload">Input JSON</label>
+          <textarea id="payload" rows="6" spellcheck="false" required>{}</textarea>
+          <button id="run-button" type="submit" disabled>Run function</button>
+        </form>
+      </section>
+      <section class="panel" aria-labelledby="result-title">
+        <div class="section-heading">
+          <h2 id="result-title">Execution result</h2>
+          <span id="job-status"></span>
+        </div>
+        <p id="result-caption" class="help">Submit work or select a job to inspect its result.</p>
+        <pre id="result" tabindex="0" aria-label="Job result JSON">No job selected.</pre>
+      </section>
+    </div>
+
+    <div class="workspace second-row">
+      <section class="panel" aria-labelledby="jobs-title">
+        <div class="section-heading">
+          <h2 id="jobs-title">Recent jobs</h2>
+          <button id="refresh" class="secondary" type="button" disabled>Refresh</button>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th scope="col">Job</th><th scope="col">Function</th><th scope="col">Status</th><th scope="col">Time</th></tr></thead>
+            <tbody id="jobs"><tr><td colspan="4">Connect to view recent jobs.</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="panel" aria-labelledby="workflows-title">
+        <h2 id="workflows-title">Saved workflows</h2>
+        <label for="workflows">Workflow</label>
+        <select id="workflows" disabled><option value="">Connect to load workflows</option></select>
+        <div class="control-row workflow-actions">
+          <button id="workflow-run" type="button" disabled>Run with input JSON</button>
+          <button id="workflow-delete" class="secondary" type="button" disabled>Delete</button>
+        </div>
+        <details>
+          <summary>Create a workflow</summary>
+          <form id="workflow-form">
+            <label for="workflow-name">Name</label>
+            <input id="workflow-name" maxlength="100" required placeholder="Reverse and count">
+            <label for="workflow-steps">Steps JSON</label>
+            <textarea id="workflow-steps" rows="8" spellcheck="false" required>[
+  {"function_name": "text_reverser"},
+  {
+    "function_name": "word_counter",
+    "from_previous": {"text": "reversed"}
+  }
+]</textarea>
+            <button id="workflow-save" type="submit" disabled>Save workflow</button>
+          </form>
+        </details>
+      </section>
+    </div>
+  </main>
 </body>
 </html>

@@ -122,6 +122,8 @@ def data_merger(payload: Dict[str, Any]) -> Dict[str, Any]:
     try:
         data1 = payload.get('data1', [])
         data2 = payload.get('data2', [])
+        if len(data1) * len(data2) > 25000:
+            return {'success': False, 'error': 'Potential join output is too large'}
         on_column = payload.get('on', '')
         how = payload.get('how', 'inner')
         
@@ -244,7 +246,9 @@ def data_groupby(payload: Dict[str, Any]) -> Dict[str, Any]:
     try:
         data = payload.get('data', [])
         group_by = payload.get('group_by', '')
-        agg_func = payload.get('agg_func', 'sum')  # sum, mean, count, min, max
+        agg_func = payload.get('agg_func', 'sum')
+        if not isinstance(agg_func, str) or agg_func not in {'sum', 'mean', 'count', 'min', 'max'}:
+            return {'success': False, 'error': 'Unsupported aggregation'}
         
         df = pd.DataFrame(data)
         grouped = df.groupby(group_by).agg(agg_func).to_dict()

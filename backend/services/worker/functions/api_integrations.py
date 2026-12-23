@@ -1,16 +1,28 @@
 import requests
 from typing import Dict, Any
-import time
-import random
+import json
+from urllib.parse import quote
+
+
+def provider_get(url, **kwargs):
+    with requests.get(url, allow_redirects=False, stream=True, **kwargs) as response:
+        if response.is_redirect:
+            raise ValueError('Provider returned a redirect')
+        content = bytearray()
+        for chunk in response.iter_content(chunk_size=8192):
+            content.extend(chunk)
+            if len(content) > 262144:
+                raise ValueError('Provider response exceeds 256 KiB')
+        return response.ok, bytes(content)
 
 def weather_fetcher(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Fetch weather data for a city"""
     try:
         city = payload.get('city', 'London')
-        response = requests.get(f'https://wttr.in/{city}?format=j1', timeout=5)
+        ok, content = provider_get(f'https://wttr.in/{quote(str(city), safe="")}?format=j1', timeout=5)
         
-        if response.ok:
-            data = response.json()
+        if ok:
+            data = json.loads(content)
             current = data['current_condition'][0]
             return {
                 'success': True,
@@ -26,28 +38,6 @@ def weather_fetcher(payload: Dict[str, Any]) -> Dict[str, Any]:
     except Exception as e:
         return {'success': False, 'error': str(e)}
 
-def ip_geolocation(payload: Dict[str, Any]) -> Dict[str, Any]:
-    """Get geolocation info for an IP address"""
-    try:
-        ip = payload.get('ip', '')
-        response = requests.get(f'http://ip-api.com/json/{ip}', timeout=5)
-        
-        if response.ok:
-            data = response.json()
-            return {
-                'success': True,
-                'ip': data.get('query'),
-                'country': data.get('country'),
-                'region': data.get('regionName'),
-                'city': data.get('city'),
-                'timezone': data.get('timezone'),
-                'isp': data.get('isp')
-            }
-        else:
-            return {'success': False, 'error': 'Failed to fetch geolocation'}
-    except Exception as e:
-        return {'success': False, 'error': str(e)}
-
 def url_shortener_info(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Get info about a URL (mock - returns metadata)"""
     try:
@@ -59,7 +49,7 @@ def url_shortener_info(payload: Dict[str, Any]) -> Dict[str, Any]:
             'success': True,
             'original_url': url,
             'short_code': short_code,
-            'short_url': f'https://short.link/{short_code}'
+            'kind': 'local_preview'
         }
     except Exception as e:
         return {'success': False, 'error': str(e)}
@@ -67,10 +57,10 @@ def url_shortener_info(payload: Dict[str, Any]) -> Dict[str, Any]:
 def random_quote_generator(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Get a random inspirational quote"""
     try:
-        response = requests.get('https://api.quotable.io/random', timeout=5)
+        ok, content = provider_get('https://api.quotable.io/random', timeout=5)
         
-        if response.ok:
-            data = response.json()
+        if ok:
+            data = json.loads(content)
             return {
                 'success': True,
                 'quote': data['content'],
@@ -85,10 +75,10 @@ def random_quote_generator(payload: Dict[str, Any]) -> Dict[str, Any]:
 def random_user_generator(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Generate random user data"""
     try:
-        response = requests.get('https://randomuser.me/api/', timeout=5)
+        ok, content = provider_get('https://randomuser.me/api/', timeout=5)
         
-        if response.ok:
-            data = response.json()['results'][0]
+        if ok:
+            data = json.loads(content)['results'][0]
             return {
                 'success': True,
                 'name': f"{data['name']['first']} {data['name']['last']}",
@@ -105,10 +95,10 @@ def random_user_generator(payload: Dict[str, Any]) -> Dict[str, Any]:
 def cat_fact_fetcher(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Get a random cat fact"""
     try:
-        response = requests.get('https://catfact.ninja/fact', timeout=5)
+        ok, content = provider_get('https://catfact.ninja/fact', timeout=5)
         
-        if response.ok:
-            data = response.json()
+        if ok:
+            data = json.loads(content)
             return {
                 'success': True,
                 'fact': data['fact'],
@@ -122,10 +112,10 @@ def cat_fact_fetcher(payload: Dict[str, Any]) -> Dict[str, Any]:
 def dog_image_fetcher(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Get a random dog image URL"""
     try:
-        response = requests.get('https://dog.ceo/api/breeds/image/random', timeout=5)
+        ok, content = provider_get('https://dog.ceo/api/breeds/image/random', timeout=5)
         
-        if response.ok:
-            data = response.json()
+        if ok:
+            data = json.loads(content)
             return {
                 'success': True,
                 'image_url': data['message'],
@@ -139,10 +129,10 @@ def dog_image_fetcher(payload: Dict[str, Any]) -> Dict[str, Any]:
 def joke_generator(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Get a random joke"""
     try:
-        response = requests.get('https://official-joke-api.appspot.com/random_joke', timeout=5)
+        ok, content = provider_get('https://official-joke-api.appspot.com/random_joke', timeout=5)
         
-        if response.ok:
-            data = response.json()
+        if ok:
+            data = json.loads(content)
             return {
                 'success': True,
                 'type': data['type'],
@@ -157,10 +147,10 @@ def joke_generator(payload: Dict[str, Any]) -> Dict[str, Any]:
 def advice_generator(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Get random advice"""
     try:
-        response = requests.get('https://api.adviceslip.com/advice', timeout=5)
+        ok, content = provider_get('https://api.adviceslip.com/advice', timeout=5)
         
-        if response.ok:
-            data = response.json()
+        if ok:
+            data = json.loads(content)
             return {
                 'success': True,
                 'advice': data['slip']['advice'],
@@ -175,10 +165,10 @@ def github_user_info(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Get GitHub user information"""
     try:
         username = payload.get('username', 'torvalds')
-        response = requests.get(f'https://api.github.com/users/{username}', timeout=5)
+        ok, content = provider_get(f'https://api.github.com/users/{quote(str(username), safe="")}', timeout=5)
         
-        if response.ok:
-            data = response.json()
+        if ok:
+            data = json.loads(content)
             return {
                 'success': True,
                 'username': data['login'],
@@ -199,13 +189,13 @@ def cryptocurrency_price(payload: Dict[str, Any]) -> Dict[str, Any]:
         crypto = payload.get('crypto', 'bitcoin').lower()
         currency = payload.get('currency', 'usd').lower()
         
-        response = requests.get(
-            f'https://api.coingecko.com/api/v3/simple/price?ids={crypto}&vs_currencies={currency}',
+        ok, content = provider_get(
+            f'https://api.coingecko.com/api/v3/simple/price?ids={quote(str(crypto), safe="")}&vs_currencies={quote(str(currency), safe="")}',
             timeout=5
         )
         
-        if response.ok:
-            data = response.json()
+        if ok:
+            data = json.loads(content)
             if crypto in data:
                 return {
                     'success': True,
@@ -224,10 +214,10 @@ def country_info(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Get country information"""
     try:
         country = payload.get('country', 'usa')
-        response = requests.get(f'https://restcountries.com/v3.1/alpha/{country}', timeout=5)
+        ok, content = provider_get(f'https://restcountries.com/v3.1/alpha/{quote(str(country), safe="")}', timeout=5)
         
-        if response.ok:
-            data = response.json()[0]
+        if ok:
+            data = json.loads(content)[0]
             return {
                 'success': True,
                 'name': data['name']['common'],
@@ -241,31 +231,14 @@ def country_info(payload: Dict[str, Any]) -> Dict[str, Any]:
     except Exception as e:
         return {'success': False, 'error': str(e)}
 
-def number_facts(payload: Dict[str, Any]) -> Dict[str, Any]:
-    """Get interesting facts about a number"""
-    try:
-        number = payload.get('number', 42)
-        response = requests.get(f'http://numbersapi.com/{number}', timeout=5)
-        
-        if response.ok:
-            return {
-                'success': True,
-                'number': number,
-                'fact': response.text
-            }
-        else:
-            return {'success': False, 'error': 'Failed to fetch fact'}
-    except Exception as e:
-        return {'success': False, 'error': str(e)}
-
 def json_placeholder_post(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Get sample post from JSONPlaceholder"""
     try:
         post_id = payload.get('post_id', 1)
-        response = requests.get(f'https://jsonplaceholder.typicode.com/posts/{post_id}', timeout=5)
+        ok, content = provider_get(f'https://jsonplaceholder.typicode.com/posts/{quote(str(post_id), safe="")}', timeout=5)
         
-        if response.ok:
-            data = response.json()
+        if ok:
+            data = json.loads(content)
             return {
                 'success': True,
                 'id': data['id'],
@@ -281,10 +254,10 @@ def json_placeholder_post(payload: Dict[str, Any]) -> Dict[str, Any]:
 def bored_activity(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Get a random activity suggestion"""
     try:
-        response = requests.get('https://www.boredapi.com/api/activity', timeout=5)
+        ok, content = provider_get('https://www.boredapi.com/api/activity', timeout=5)
         
-        if response.ok:
-            data = response.json()
+        if ok:
+            data = json.loads(content)
             return {
                 'success': True,
                 'activity': data['activity'],
@@ -297,41 +270,14 @@ def bored_activity(payload: Dict[str, Any]) -> Dict[str, Any]:
     except Exception as e:
         return {'success': False, 'error': str(e)}
 
-def university_search(payload: Dict[str, Any]) -> Dict[str, Any]:
-    """Search for universities by country"""
-    try:
-        country = payload.get('country', 'United States')
-        response = requests.get(
-            f'http://universities.hipolabs.com/search?country={country}',
-            timeout=5
-        )
-        
-        if response.ok:
-            data = response.json()[:5]  # Return first 5
-            universities = [{
-                'name': uni['name'],
-                'website': uni['web_pages'][0] if uni['web_pages'] else 'N/A'
-            } for uni in data]
-            
-            return {
-                'success': True,
-                'country': country,
-                'count': len(universities),
-                'universities': universities
-            }
-        else:
-            return {'success': False, 'error': 'Failed to fetch universities'}
-    except Exception as e:
-        return {'success': False, 'error': str(e)}
-
 def gender_predictor(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Predict gender from name"""
     try:
         name = payload.get('name', 'John')
-        response = requests.get(f'https://api.genderize.io?name={name}', timeout=5)
+        ok, content = provider_get(f'https://api.genderize.io?name={quote(str(name), safe="")}', timeout=5)
         
-        if response.ok:
-            data = response.json()
+        if ok:
+            data = json.loads(content)
             return {
                 'success': True,
                 'name': data['name'],
@@ -347,10 +293,10 @@ def age_predictor(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Predict age from name"""
     try:
         name = payload.get('name', 'John')
-        response = requests.get(f'https://api.agify.io?name={name}', timeout=5)
+        ok, content = provider_get(f'https://api.agify.io?name={quote(str(name), safe="")}', timeout=5)
         
-        if response.ok:
-            data = response.json()
+        if ok:
+            data = json.loads(content)
             return {
                 'success': True,
                 'name': data['name'],
@@ -366,10 +312,10 @@ def nationality_predictor(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Predict nationality from name"""
     try:
         name = payload.get('name', 'John')
-        response = requests.get(f'https://api.nationalize.io?name={name}', timeout=5)
+        ok, content = provider_get(f'https://api.nationalize.io?name={quote(str(name), safe="")}', timeout=5)
         
-        if response.ok:
-            data = response.json()
+        if ok:
+            data = json.loads(content)
             countries = data.get('country', [])[:3]  # Top 3
             
             return {
@@ -388,10 +334,10 @@ def nationality_predictor(payload: Dict[str, Any]) -> Dict[str, Any]:
 def public_ip_fetcher(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Get public IP address"""
     try:
-        response = requests.get('https://api.ipify.org?format=json', timeout=5)
+        ok, content = provider_get('https://api.ipify.org?format=json', timeout=5)
         
-        if response.ok:
-            data = response.json()
+        if ok:
+            data = json.loads(content)
             return {
                 'success': True,
                 'ip': data['ip']

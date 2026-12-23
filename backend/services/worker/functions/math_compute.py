@@ -5,6 +5,8 @@ def prime_checker(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Check if number is prime"""
     try:
         n = int(payload.get('number', 2))
+        if abs(n) > 10 ** 12:
+            return {'success': False, 'error': 'number must be between -10^12 and 10^12'}
         
         if n < 2:
             is_prime = False
@@ -13,7 +15,7 @@ def prime_checker(payload: Dict[str, Any]) -> Dict[str, Any]:
         elif n % 2 == 0:
             is_prime = False
         else:
-            is_prime = all(n % i != 0 for i in range(3, int(math.sqrt(n)) + 1, 2))
+            is_prime = all(n % i != 0 for i in range(3, math.isqrt(n) + 1, 2))
         
         return {
             'success': True,
@@ -27,6 +29,8 @@ def fibonacci_generator(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Generate Fibonacci sequence"""
     try:
         n = int(payload.get('count', 10))
+        if not 0 <= n <= 1000:
+            return {'success': False, 'error': 'count must be between 0 and 1000'}
         
         fib = [0, 1]
         for i in range(2, n):
@@ -45,8 +49,8 @@ def factorial_calculator(payload: Dict[str, Any]) -> Dict[str, Any]:
     try:
         n = int(payload.get('number', 5))
         
-        if n < 0:
-            return {'success': False, 'error': 'Factorial not defined for negative numbers'}
+        if not 0 <= n <= 1000:
+            return {'success': False, 'error': 'number must be between 0 and 1000'}
         
         result = math.factorial(n)
         
@@ -81,7 +85,7 @@ def lcm_calculator(payload: Dict[str, Any]) -> Dict[str, Any]:
         a = int(payload.get('a', 12))
         b = int(payload.get('b', 18))
         
-        result = abs(a * b) // math.gcd(a, b)
+        result = math.lcm(a, b)
         
         return {
             'success': True,
@@ -278,7 +282,7 @@ def combination_calculator(payload: Dict[str, Any]) -> Dict[str, Any]:
         n = int(payload.get('n', 5))
         r = int(payload.get('r', 2))
         
-        if n < 0 or r < 0 or r > n:
+        if not 0 <= r <= n <= 1000:
             return {'success': False, 'error': 'Invalid input for combination'}
         
         result = math.comb(n, r)
@@ -298,7 +302,7 @@ def permutation_calculator(payload: Dict[str, Any]) -> Dict[str, Any]:
         n = int(payload.get('n', 5))
         r = int(payload.get('r', 2))
         
-        if n < 0 or r < 0 or r > n:
+        if not 0 <= r <= n <= 1000:
             return {'success': False, 'error': 'Invalid input for permutation'}
         
         result = math.perm(n, r)

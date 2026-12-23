@@ -1,0 +1,102 @@
+name: sopm
+
+x-service: &app
+  restart: unless-stopped
+  init: true
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 96
+
+services:
+  gateway:
+    <<: *app
+    build:
+      context: .
+      dockerfile: backend/services/gateway/Dockerfile
+    environment:
+      SOPM_API_TOKEN: ${SOPM_API_TOKEN:?Set SOPM_API_TOKEN}
+      SOPM_API_TOKENS: ${SOPM_API_TOKENS:-}
+      SOPM_INTERNAL_TOKEN: ${SOPM_INTERNAL_TOKEN:?Set SOPM_INTERNAL_TOKEN}
+      SOPM_ENABLE_EXTERNAL_APIS: ${SOPM_ENABLE_EXTERNAL_APIS:-0}
+    ports:
+      - "127.0.0.1:${SOPM_PORT:-8080}:8080"
+    networks: [edge, services]
+    depends_on:
+      scheduler:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:8080/ready', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+    mem_limit: 128m
+    cpus: 0.5
+
+  scheduler:
+    <<: *app
+    build:
+      context: .
+      dockerfile: backend/services/scheduler/Dockerfile
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      SOPM_INTERNAL_TOKEN: ${SOPM_INTERNAL_TOKEN:?Set SOPM_INTERNAL_TOKEN}
+      SOPM_ENABLE_EXTERNAL_APIS: ${SOPM_ENABLE_EXTERNAL_APIS:-0}
+    networks: [services, database]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      worker:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:8000/ready', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+    mem_limit: 128m
+    cpus: 0.5
+
+  worker:
+    <<: *app
+    build:
+      context: .
+      dockerfile: backend/services/worker/Dockerfile
+    environment:
+      SOPM_INTERNAL_TOKEN: ${SOPM_INTERNAL_TOKEN:?Set SOPM_INTERNAL_TOKEN}
+      SOPM_ENABLE_EXTERNAL_APIS: ${SOPM_ENABLE_EXTERNAL_APIS:-0}
+    networks: [services]
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:8080/health', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+    mem_limit: 512m
+    cpus: 1
+
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sopm
+      POSTGRES_USER: sopm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks: [database]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "sopm", "-d", "sopm"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+    mem_limit: 256m
+
+networks:
+  edge:
+  services:
+    internal: true
+  database:
+    internal: true
+
+volumes:
+  postgres-data:

@@ -1,0 +1,21 @@
+# SOPM security review
+
+The review compared the original repository baseline (`510f6d6`) with the current local demo. Priorities reflect impact in the original deployment configuration.
+
+| Priority | Finding in the original code | Remediation |
+| --- | --- | --- |
+| Critical | The source-upload runner accepted user-supplied code, but the execution manifest had its gVisor runtime class commented out. Build jobs installed caller-selected dependencies in a separate build environment that carried service access. | Removed the source execution and image build path. JSON workflows accept only registered local functions and validated result-field mappings. |
+| High | Gateway endpoints accepted caller-supplied ownership and returned job data or workflow details by ID. Several workflow operations accepted IDs without owner checks. | The gateway resolves the owner from a bearer token. Scheduler reads, stats, submissions, and deletes use that owner. Cross-owner lookups return 404. [OWASP API access control](https://devguide.owasp.org/en/07-training-education/07-api-top-ten/) |
+| High | PostgreSQL and MinIO used checked-in default credentials. The original object store and registry could be deployed through exposed services, and image builds skipped registry TLS verification. | Runtime secrets are generated or supplied at deploy time. The supported stacks keep PostgreSQL and workers private, and the image build service and object store are retired. The tracked `backend/keys` placeholder was empty. Rotate the old credentials anywhere that previously deployed them. |
+| High | Submissions, list queries, and several functions accepted unbounded inputs or output expansion. The word replacement function interpreted user input as a regex. | Added request, payload, result, workflow, queue, and list limits. Costly functions cap work, word replacement matches literals, and service containers have resource limits. [OWASP API resource consumption](https://devguide.owasp.org/en/07-training-education/07-api-top-ten/) |
+| Medium | The gateway accepted requests from any origin and propagated internal exceptions. The simulated UI built cells using HTML interpolation. | The dashboard and API share an origin, responses omit internal error details, and the UI renders data as text. Added CSP and API cache controls. |
+| Medium | Some optional integrations sent input over cleartext HTTP. Third-party responses were consumed without an explicit size limit. | Retired cleartext integrations and disabled live providers in the demo. The optional HTTPS adapters encode input, reject redirects, and cap response size. Both supplied deployments isolate worker egress by default. |
+| Medium | The password utility used Python's general-purpose pseudo-random generator. A queued result would persist the generated secret. | The standalone function uses `secrets.choice` and length bounds. The queued catalog excludes password generation. |
+| Medium | The original dependency pins included releases covered by published security advisories. | Updated the dependency pins and removed unused services and packages. [Flask advisory](https://github.com/pallets/flask/security/advisories/GHSA-68rp-wp8r-4726) |
+
+## Verification and scope
+
+- The smoke test covers missing credentials, authenticated validation, cross-owner job and workflow access, and rejection of source uploads.
+- The supported deployment profiles are for local access. Public hosting would need TLS, identity lifecycle and rotation, broader rate limiting, a retention policy, database backups, and continuous dependency and image scanning.
+- Job inputs and results are persisted in PostgreSQL. Use demo data. The original database rows lack a verified owner, so the migration leaves them invisible through the current API. Saved source uploads from the prototype require manual conversion to JSON workflows.
+- Comparing the original direct pins with the installed gateway, scheduler, and worker dependencies, pip-audit reported advisories for the original Flask, Flask-CORS, Pillow, and Requests pins. It reported no known advisories in the installed Python packages. The scan covered Python dependencies only. [pip-audit scope](https://pypi.org/project/pip-audit/)

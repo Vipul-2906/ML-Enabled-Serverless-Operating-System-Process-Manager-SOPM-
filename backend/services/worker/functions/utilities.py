@@ -4,6 +4,8 @@ import qrcode
 import io
 from typing import Dict, Any
 import random
+import secrets
+from operator import add, mod, mul, pow, sub, truediv
 import string
 import json
 
@@ -75,13 +77,15 @@ def password_generator(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Generate a random secure password"""
     try:
         length = payload.get('length', 16)
+        if type(length) is not int or not 8 <= length <= 128:
+            return {'success': False, 'error': 'length must be between 8 and 128'}
         include_special = payload.get('include_special', True)
         
         chars = string.ascii_letters + string.digits
         if include_special:
             chars += string.punctuation
         
-        password = ''.join(random.choice(chars) for _ in range(length))
+        password = ''.join(secrets.choice(chars) for _ in range(length))
         
         return {
             'success': True,
@@ -96,6 +100,8 @@ def uuid_generator(payload: Dict[str, Any]) -> Dict[str, Any]:
     try:
         import uuid
         count = payload.get('count', 1)
+        if type(count) is not int or not 1 <= count <= 1000:
+            return {'success': False, 'error': 'count must be between 1 and 1000'}
         
         uuids = [str(uuid.uuid4()) for _ in range(count)]
         
@@ -135,15 +141,12 @@ def calculator(payload: Dict[str, Any]) -> Dict[str, Any]:
         b = float(payload.get('b', 0))
         
         operations = {
-            'add': a + b,
-            'subtract': a - b,
-            'multiply': a * b,
-            'divide': a / b if b != 0 else 'Error: Division by zero',
-            'power': a ** b,
-            'modulo': a % b if b != 0 else 'Error: Division by zero'
+            'add': add, 'subtract': sub, 'multiply': mul,
+            'divide': truediv, 'power': pow, 'modulo': mod,
         }
-        
-        result = operations.get(operation, 'Invalid operation')
+        if operation not in operations:
+            return {'success': False, 'error': 'Invalid operation'}
+        result = operations[operation](a, b)
         
         return {
             'success': True,
@@ -232,6 +235,8 @@ def random_number_generator(payload: Dict[str, Any]) -> Dict[str, Any]:
         min_val = payload.get('min', 1)
         max_val = payload.get('max', 100)
         count = payload.get('count', 1)
+        if type(count) is not int or not 1 <= count <= 1000:
+            return {'success': False, 'error': 'count must be between 1 and 1000'}
         
         numbers = [random.randint(min_val, max_val) for _ in range(count)]
         
