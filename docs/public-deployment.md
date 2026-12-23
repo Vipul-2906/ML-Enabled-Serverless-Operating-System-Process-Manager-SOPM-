@@ -20,7 +20,7 @@ SOPM serves a public demo that runs three attributed examples through the same d
    }
    ```
 
-4. Verify the externally reachable URL before putting it on a resume. Run a guest example in the browser and run the public smoke test from a machine outside the host network.
+4. Verify the public URL from outside the host network. Run a guest example in the browser and execute the public smoke test.
 
    ```bash
    node --env-file=.env.public backend/scripts/public-smoke.mjs

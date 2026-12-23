@@ -27,11 +27,11 @@ docker compose up --build --detach --wait
 
 Use `docker compose ps` to inspect health and `docker compose down` to stop the demo while retaining the PostgreSQL volume.
 
-### Three-minute interview demo
+### Demo walkthrough
 
-1. Run **language detector** with the prefilled French sample. Open the job result to show the language code and model score. Run **sentiment analysis** with the supplied example to show polarity and subjectivity.
+1. Run **language detector** with the prefilled French sample. Open the result to view the language code and model score. Run **sentiment analysis** with the supplied example to see its polarity and subjectivity scores.
 2. Select **Reverse and count** if it is already saved, or expand **Create a workflow** and save the prefilled example. Use `{"text":"hello world"}` in **Input JSON** and run the workflow. Inspect both step outputs in the result.
-3. Run **factorial calculator** with `{"number":1001}`. Show the failed job and explain how a validation failure differs from a dispatcher interruption.
+3. Run **factorial calculator** with `{"number":1001}`. Inspect the failed job and its validation error in the execution history.
 
 ## Public website
 
@@ -101,9 +101,3 @@ node --env-file=.env backend/scripts/smoke.mjs
 The test checks gateway health, dashboard assets, request validation, language detection, sentiment, CSV processing, job failure, and workflow execution. Set `SOPM_URL` for Minikube and `SOPM_SMOKE_SECOND_TOKEN` to a token configured for a second owner to include isolation checks. The smoke test passed on Docker Compose and Minikube. In Compose, the browser test also covered sign-in, job submission, workflow creation and deletion, and a mobile viewport. An interrupted job recovered on its second attempt after a scheduler restart. GitHub Actions runs the local API smoke test with two owners and verifies public sessions, origin checks, the published examples, submission limits, and Python dependency advisories.
 
 See [Security review](SECURITY.md) for findings, fixes, and deployment boundaries.
-
-## Resume
-
-> Built and locally deployed SOPM, an asynchronous function-execution platform with 80 warm operations, offline NLP, and a live dashboard. Implemented owner-scoped job and workflow APIs and a PostgreSQL queue that recovers interrupted executions.
-
-Interview topics include why the queue and job state share a database, how claim IDs prevent stale dispatchers from overwriting results, and why user-defined workflows compose registered operations. The original prototype is preserved in Git history.
