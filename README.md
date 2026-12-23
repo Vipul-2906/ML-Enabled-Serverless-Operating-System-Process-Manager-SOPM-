@@ -48,6 +48,13 @@ flowchart LR
 - **Worker** preloads registered Python functions. Language detection uses pretrained `langdetect` profiles locally, and sentiment uses TextBlob's lexicon-based analyzer. Model scores are estimates, particularly on short or ambiguous text. Scheduling uses database order and availability.
 - **Deployment** keeps PostgreSQL and worker ports private and binds the gateway to loopback. The supplied deployments use warm services, a single database, and an operator-issued token. Cloud operations such as TLS termination, managed identity, retention, and high availability are outside the local demo.
 
+### NLP models and data provenance
+
+- **Language detection.** `langdetect==1.0.9` ships pretrained character n-gram profiles from Nakatani Shuyo's language detector. The upstream profiles were generated from Wikipedia article abstracts. SOPM loads the bundled profiles for inference. [Package documentation](https://pypi.org/project/langdetect/1.0.9/) · [Training corpus reference, section 5.1](https://aclanthology.org/P12-3005.pdf#page=3)
+- **Sentiment analysis.** `textblob==0.20.1` uses the default `PatternAnalyzer` and its bundled English sentiment lexicon to calculate polarity and subjectivity. [TextBlob analyzer documentation](https://textblob.readthedocs.io/en/latest/advanced_usage.html#sentiment-analyzers)
+- **Training and evaluation.** SOPM uses the packaged artifacts for inference only. The dashboard presets and smoke tests use hand-written examples. A labeled NLP accuracy benchmark is pending.
+- **Operational storage.** PostgreSQL stores job inputs, results, queue state, and saved workflows. The worker reads the NLP artifacts from the installed packages.
+
 ### API
 
 Send `Authorization: Bearer <SOPM_API_TOKEN>` with all `/api/` requests.
