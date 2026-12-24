@@ -1,5 +1,7 @@
 # SOPM — Serverless Operating System Process Manager
 
+**Live at** [sopm-console.duckdns.org](https://sopm-console.duckdns.org/)
+
 SOPM runs JSON requests as asynchronous function jobs. An authenticated web console lets you submit work, follow it through the queue, and inspect results. The default catalog exposes **80 local operations**, including language detection, sentiment analysis, CSV processing, and numerical utilities. You can save a workflow of up to five registered functions and pass fields between steps.
 
 ![SOPM public demo showing a real language detection result and its source](docs/dashboard.png)
